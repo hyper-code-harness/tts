@@ -40,7 +40,7 @@ export default async function (ctx: Context, session: Session | null, opts: {
         /** Text to synthesize. */
         text: string;
         /** Destination audio file path. */
-        out?: string;                 // default /tmp/tts-<ts>.ogg
+        out?: string;                 // default: kept with the chat, or /tmp/tts-<ts>.ogg outside one
 
         /** Speech backend. Defaults to the tts.engine setting, normally gemini. */
         engine?: "gemini" | "google";
@@ -105,6 +105,15 @@ export default async function (ctx: Context, session: Session | null, opts: {
     const ext = format === "MP3" ? "mp3" : format === "LINEAR16" ? "wav" : "ogg";
     const out = opts.out ?? `/tmp/tts-${Date.now()}.${ext}`;
 
+    // No destination in a chat: the speech is kept with the chat (attachments.add; an older Hyper has no such function).
+    const saved = async (): Promise<string> => {
+        const keep = !opts.out && (session?.agent?.id ?? session?.agentId) && (ctx.fns as any).attachments?.add;
+        if (!keep) return out;
+        const kept = await keep({ path: out, name: `speech.${ext}` });
+        await Bun.file(out).unlink().catch(() => {});
+        return kept.path;
+    };
+
     let text = opts.text;
     if (opts.strip !== false) {
         text = text
@@ -153,7 +162,7 @@ export default async function (ctx: Context, session: Session | null, opts: {
 
     if (chunks.length === 1) {
         await Bun.write(out, await synth(chunks[0]!));
-        return { saved: out, chunks: 1, engine: "google" as const, seconds: null, cents: null, model: voice };
+        return { saved: await saved(), chunks: 1, engine: "google" as const, seconds: null, cents: null, model: voice };
     }
 
     // multi-chunk: synth in parallel, concat with ffmpeg
@@ -172,5 +181,5 @@ export default async function (ctx: Context, session: Session | null, opts: {
     const stderr = await new Response(proc.stderr).text();
     for (const f of [...files, listFile]) await Bun.file(f).unlink().catch(() => {});
     if (code !== 0) throw new Error(`ffmpeg concat failed (${code}): ${stderr.slice(-500)}`);
-    return { saved: out, chunks: chunks.length, engine: "google" as const, seconds: null, cents: null, model: voice };
+    return { saved: await saved(), chunks: chunks.length, engine: "google" as const, seconds: null, cents: null, model: voice };
 }

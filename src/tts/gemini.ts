@@ -52,7 +52,7 @@ function wav(pcm: Buffer, rate: number, channels: number) {
  * Chirp narration; prefer this function when style control or several voices matter.
  * Requires a Gemini API key in secret://tts/gemini_api_key.
  */
-export default async function (ctx: Context, _session: Session | null, opts: {
+export default async function (ctx: Context, session: Session | null, opts: {
     /** Text to speak. Style directions may be written inline as prose. Ignored when lines is given. */
     text?: string;
     /** Multi-speaker dialogue lines rendered in order; each speaker must appear in cast. */
@@ -153,8 +153,10 @@ export default async function (ctx: Context, _session: Session | null, opts: {
     const isPcm = /L16|pcm/i.test(mimeType) && !/wav/i.test(mimeType);
     const audio = isPcm ? wav(raw, rate, 1) : raw;
     const ext = /mp3|mpeg/i.test(mimeType) ? "mp3" : /ogg|opus/i.test(mimeType) ? "ogg" : "wav";
-    const out = opts.out ?? `/tmp/tts-gemini-${Date.now()}.${ext}`;
-    await Bun.write(out, audio);
+    // No destination in a chat: the speech is kept with the chat (attachments.add; an older Hyper has no such function).
+    const keep = !opts.out && (session?.agent?.id ?? session?.agentId) && (ctx.fns as any).attachments?.add;
+    const out: string = keep ? (await keep({ bytes: audio, name: `speech.${ext}` })).path : opts.out ?? `/tmp/tts-gemini-${Date.now()}.${ext}`;
+    if (!keep) await Bun.write(out, audio);
 
     const pcmBytes = isPcm ? raw.length : Math.max(0, raw.length - 44);
     const seconds = Math.round((pcmBytes / (rate * 2)) * 100) / 100;

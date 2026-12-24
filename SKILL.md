@@ -21,6 +21,7 @@ Pass `engine` explicitly to override per call.
 
 - `tts.speak({ text, out?, engine?, style?, model?, voice?, lang?, speed?, pitch?, format?, strip? })`
   - routes to the configured engine; returns `{ saved, chunks, engine, seconds, cents, model }`;
+  - without `out` the audio is kept with the chat (`attachments.add`), outside a chat it goes to `/tmp`;
   - `style`, `model` apply to gemini; `lang`, `speed`, `pitch`, `format` apply to google.
 - `tts.gemini({ text | lines + cast, out?, voice?, model?, style?, temperature?, strip? })`
   - the full Gemini surface, including multi-speaker dialogue;
